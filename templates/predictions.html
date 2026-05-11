@@ -1,0 +1,481 @@
+{% extends "base.html" %}
+
+{% block title %}التنبؤات - Network Traffic Prediction{% endblock %}
+
+{% block extra_css %}
+<style>
+    .prediction-card {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 15px;
+        padding: 20px;
+        margin-bottom: 15px;
+        border-right: 4px solid #3498db;
+        transition: all 0.3s;
+    }
+    
+    .prediction-card:hover {
+        background: rgba(255, 255, 255, 0.1);
+        transform: translateX(-5px);
+    }
+    
+    .prediction-card.warning {
+        border-right-color: #f39c12;
+    }
+    
+    .prediction-card.danger {
+        border-right-color: #e74c3c;
+        animation: pulse 2s infinite;
+    }
+    
+    .metric-value {
+        font-size: 1.5rem;
+        font-weight: bold;
+    }
+    
+    .trend-indicator {
+        display: inline-flex;
+        align-items: center;
+        padding: 5px 10px;
+        border-radius: 20px;
+        font-size: 0.85rem;
+    }
+    
+    .trend-up {
+        background: rgba(231, 76, 60, 0.2);
+        color: #e74c3c;
+    }
+    
+    .trend-down {
+        background: rgba(39, 174, 96, 0.2);
+        color: #27ae60;
+    }
+    
+    .confidence-badge {
+        display: inline-block;
+        padding: 3px 10px;
+        border-radius: 15px;
+        font-size: 0.8rem;
+    }
+    
+    .confidence-high {
+        background: rgba(39, 174, 96, 0.3);
+        color: #27ae60;
+    }
+    
+    .confidence-medium {
+        background: rgba(243, 156, 18, 0.3);
+        color: #f39c12;
+    }
+    
+    .confidence-low {
+        background: rgba(231, 76, 60, 0.3);
+        color: #e74c3c;
+    }
+    
+    .timeline-item {
+        position: relative;
+        padding-right: 30px;
+        padding-bottom: 20px;
+        border-right: 2px solid rgba(52, 152, 219, 0.5);
+    }
+    
+    .timeline-item::before {
+        content: '';
+        position: absolute;
+        right: -6px;
+        top: 0;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #3498db;
+    }
+    
+    .timeline-item:last-child {
+        border-right: none;
+    }
+    
+    .forecast-table th,
+    .forecast-table td {
+        vertical-align: middle;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Page Header -->
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center">
+            <h2 class="mb-0">
+                <i class="fas fa-brain text-info me-2"></i>
+                التنبؤات الذكية
+            </h2>
+            <div>
+                <span class="badge bg-info me-2">
+                    <i class="fas fa-clock me-1"></i>
+                    نافذة التنبؤ: 30 ثانية
+                </span>
+                <button class="btn btn-sm btn-outline-light" onclick="refreshPredictions()">
+                    <i class="fas fa-sync-alt"></i> تحديث
+                </button>
+            </div>
+        </div>
+        <hr class="border-secondary">
+    </div>
+
+    <!-- Model Performance -->
+    <div class="col-lg-4">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-chart-pie me-2"></i> أداء النموذج
+            </div>
+            <div class="card-body">
+                <div class="text-center mb-4">
+                    <canvas id="accuracyChart" width="200" height="200"></canvas>
+                </div>
+                <div class="row text-center">
+                    <div class="col-6">
+                        <div class="metric-value text-success">94.2%</div>
+                        <small class="text-muted">دقة التنبؤ</small>
+                    </div>
+                    <div class="col-6">
+                        <div class="metric-value text-info">0.023</div>
+                        <small class="text-muted">MSE</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Current Predictions -->
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-list me-2"></i> التنبؤات الحالية
+            </div>
+            <div class="card-body" id="predictionsList">
+                <div class="text-center py-4">
+                    <div class="loading-spinner"></div>
+                    <p class="mt-2 text-muted">جاري تحميل التنبؤات...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Prediction Timeline -->
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-history me-2"></i> خط زمني للتنبؤات
+            </div>
+            <div class="card-body">
+                <div id="predictionTimeline">
+                    <div class="timeline-item">
+                        <small class="text-muted">الآن</small>
+                        <p class="mb-1">الاستخدام الحالي: <strong>45%</strong></p>
+                        <span class="trend-indicator trend-down">
+                            <i class="fas fa-arrow-down me-1"></i> مستقر
+                        </span>
+                    </div>
+                    <div class="timeline-item">
+                        <small class="text-muted">+10 ثواني</small>
+                        <p class="mb-1">التنبؤ: <strong>52%</strong></p>
+                        <span class="trend-indicator trend-up">
+                            <i class="fas fa-arrow-up me-1"></i> ارتفاع طفيف
+                        </span>
+                    </div>
+                    <div class="timeline-item">
+                        <small class="text-muted">+20 ثانية</small>
+                        <p class="mb-1">التنبؤ: <strong>68%</strong></p>
+                        <span class="trend-indicator trend-up">
+                            <i class="fas fa-arrow-up me-1"></i> ارتفاع ملحوظ
+                        </span>
+                    </div>
+                    <div class="timeline-item">
+                        <small class="text-muted">+30 ثانية</small>
+                        <p class="mb-1">التنبؤ: <strong>85%</strong></p>
+                        <span class="badge bg-danger">
+                            <i class="fas fa-exclamation-triangle me-1"></i> ازدحام متوقع
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Forecast Table -->
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-table me-2"></i> جدول التوقعات
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-dark-custom forecast-table mb-0">
+                        <thead>
+                            <tr>
+                                <th>الجهاز</th>
+                                <th>المنفذ</th>
+                                <th>الحالي</th>
+                                <th>المتوقع</th>
+                                <th>الثقة</th>
+                                <th>الحالة</th>
+                            </tr>
+                        </thead>
+                        <tbody id="forecastTableBody">
+                            <tr>
+                                <td colspan="6" class="text-center py-4">
+                                    <div class="loading-spinner"></div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Model Details -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-cogs me-2"></i> تفاصيل نموذج LSTM
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="text-center p-3 border border-secondary rounded">
+                            <i class="fas fa-layer-group fa-2x text-primary mb-2"></i>
+                            <h5>2</h5>
+                            <small class="text-muted">طبقات LSTM</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-center p-3 border border-secondary rounded">
+                            <i class="fas fa-microchip fa-2x text-success mb-2"></i>
+                            <h5>128</h5>
+                            <small class="text-muted">وحدات مخفية</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-center p-3 border border-secondary rounded">
+                            <i class="fas fa-clock fa-2x text-warning mb-2"></i>
+                            <h5>10</h5>
+                            <small class="text-muted">طول التسلسل</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="text-center p-3 border border-secondary rounded">
+                            <i class="fas fa-percentage fa-2x text-info mb-2"></i>
+                            <h5>20%</h5>
+                            <small class="text-muted">معدل التسرب</small>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    let accuracyChart;
+    
+    // Initialize
+    function initPredictions() {
+        initAccuracyChart();
+        loadPredictions();
+        
+        // Auto refresh
+        setInterval(loadPredictions, 5000);
+    }
+    
+    // Initialize Accuracy Chart
+    function initAccuracyChart() {
+        const ctx = document.getElementById('accuracyChart').getContext('2d');
+        accuracyChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['دقة التنبؤ', 'هامش الخطأ'],
+                datasets: [{
+                    data: [94.2, 5.8],
+                    backgroundColor: ['#27ae60', 'rgba(255,255,255,0.1)'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                cutout: '70%',
+                plugins: {
+                    legend: {
+                        position: 'bottom',
+                        labels: { color: '#fff' }
+                    }
+                }
+            }
+        });
+    }
+    
+    // Load Predictions
+    function loadPredictions() {
+        fetch('/api/network/predictions')
+            .then(res => res.json())
+            .then(data => {
+                updatePredictionsList(data);
+                updateForecastTable(data);
+            })
+            .catch(err => console.error('Error loading predictions:', err));
+    }
+    
+    // Update Predictions List
+    function updatePredictionsList(predictions) {
+        const container = document.getElementById('predictionsList');
+        
+        if (Object.keys(predictions).length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-4 text-muted">
+                    <i class="fas fa-info-circle fa-2x mb-2"></i>
+                    <p>لا توجد تنبؤات متاحة</p>
+                </div>
+            `;
+            return;
+        }
+        
+        let html = '';
+        let count = 0;
+        
+        for (const deviceId in predictions) {
+            for (const portId in predictions[deviceId]) {
+                if (count >= 5) break;
+                
+                const pred = predictions[deviceId][portId];
+                const current = (pred.current_utilization * 100).toFixed(1);
+                const predicted = (pred.predicted_utilization * 100).toFixed(1);
+                const confidence = pred.prediction_confidence * 100;
+                
+                let cardClass = '';
+                let statusBadge = '';
+                
+                if (predicted > 80) {
+                    cardClass = 'danger';
+                    statusBadge = '<span class="badge bg-danger">ازدحام متوقع</span>';
+                } else if (predicted > 60) {
+                    cardClass = 'warning';
+                    statusBadge = '<span class="badge bg-warning text-dark">حمل عالٍ</span>';
+                } else {
+                    statusBadge = '<span class="badge bg-success">طبيعي</span>';
+                }
+                
+                let confidenceClass = 'confidence-high';
+                if (confidence < 70) confidenceClass = 'confidence-medium';
+                if (confidence < 50) confidenceClass = 'confidence-low';
+                
+                html += `
+                    <div class="prediction-card ${cardClass}">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <h6 class="mb-1">
+                                    <i class="fas fa-server me-2"></i>
+                                    ${deviceId.slice(-8)} : ${portId}
+                                </h6>
+                                <div class="mt-2">
+                                    <span class="me-3">
+                                        <small class="text-muted">الحالي:</small>
+                                        <strong>${current}%</strong>
+                                    </span>
+                                    <span class="me-3">
+                                        <small class="text-muted">المتوقع:</small>
+                                        <strong class="text-${predicted > current ? 'danger' : 'success'}">
+                                            ${predicted}%
+                                            <i class="fas fa-arrow-${predicted > current ? 'up' : 'down'} ms-1"></i>
+                                        </strong>
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="text-end">
+                                ${statusBadge}
+                                <div class="mt-2">
+                                    <span class="confidence-badge ${confidenceClass}">
+                                        ثقة: ${confidence.toFixed(0)}%
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+                count++;
+            }
+        }
+        
+        container.innerHTML = html;
+    }
+    
+    // Update Forecast Table
+    function updateForecastTable(predictions) {
+        const tbody = document.getElementById('forecastTableBody');
+        
+        if (Object.keys(predictions).length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-muted">لا توجد بيانات</td>
+                </tr>
+            `;
+            return;
+        }
+        
+        let html = '';
+        
+        for (const deviceId in predictions) {
+            for (const portId in predictions[deviceId]) {
+                const pred = predictions[deviceId][portId];
+                const current = (pred.current_utilization * 100).toFixed(1);
+                const predicted = (pred.predicted_utilization * 100).toFixed(1);
+                const confidence = pred.prediction_confidence * 100;
+                
+                let statusIcon = '<i class="fas fa-check-circle text-success"></i>';
+                if (predicted > 80) statusIcon = '<i class="fas fa-exclamation-circle text-danger"></i>';
+                else if (predicted > 60) statusIcon = '<i class="fas fa-exclamation-triangle text-warning"></i>';
+                
+                html += `
+                    <tr>
+                        <td><code>${deviceId.slice(-8)}</code></td>
+                        <td>${portId}</td>
+                        <td>${current}%</td>
+                        <td class="${predicted > current ? 'text-danger' : 'text-success'}">${predicted}%</td>
+                        <td>
+                            <div class="progress" style="height: 20px;">
+                                <div class="progress-bar ${confidence > 80 ? 'bg-success' : confidence > 60 ? 'bg-warning' : 'bg-danger'}" 
+                                     style="width: ${confidence}%">
+                                    ${confidence.toFixed(0)}%
+                                </div>
+                            </div>
+                        </td>
+                        <td>${statusIcon}</td>
+                    </tr>
+                `;
+            }
+        }
+        
+        tbody.innerHTML = html;
+    }
+    
+    // Refresh Predictions
+    function refreshPredictions() {
+        loadPredictions();
+        showAlert('تم تحديث التنبؤات', 'success');
+    }
+    
+    // Socket Updates
+    socket.on('network_update', (data) => {
+        if (data.type === 'predictions') {
+            updatePredictionsList(data.data);
+            updateForecastTable(data.data);
+        }
+    });
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', initPredictions);
+</script>
+{% endblock %}

@@ -1,0 +1,39 @@
+cd Desktop/project/network_traffic_prediction
+
+source venv/bin/activate
+==================================
+
+ssh-keygen -f '/home/mego/.ssh/known_hosts' -R '[localhost]:8101'
+ssh -p 8101 -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa onos@localhost
+rocks password   karaf
+==================================
+
+mininet
+
+sudo mn --controller remote,ip=127.0.0.1 --switch ovs,protocols=OpenFlow13 --topo single,3
+
+
+\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\
+
+
+onos\\\\\\\\\\\\
+ssh -p 8101 onos@localhost
+onos> app activate org.onosproject.openflow
+onos> app activate org.onosproject.fwd
+onos> app activate org.onosproject.gui2
+app activate org.onosproject.proxyarp
+apps -a -s
+
+mininet\\
+sudo mn --controller remote,ip=127.0.0.1,port=6653 --switch ovs,protocols=OpenFlow13 --topo tree,depth=2,fanout=4
+
+\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\
+
+docker exec -it onos /opt/onos/bin/onos localhost
+docker exec -it onos /opt/onos/bin/onos localhost
+
+ssh -o HostKeyAlgorithms=+ssh-rsa -o PubkeyAcceptedAlgorithms=+ssh-rsa -p 8101 onos@localhost
+ssh-keygen -f '/home/mego/.ssh/known_hosts' -R '[localhost]:8101'
+
+
+\\\\\\\\\\\\\\\

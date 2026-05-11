@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+
+{% block title %}طوبولوجيا الشبكة - Network Traffic Prediction{% endblock %}
+
+{% block extra_css %}
+<style>
+    .topology-container {
+        background: rgba(0, 0, 0, 0.3);
+        border-radius: 15px;
+        min-height: 500px;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .topology-svg {
+        width: 100%;
+        height: 500px;
+    }
+    
+    .node-label {
+        fill: #fff;
+        font-size: 12px;
+        text-anchor: middle;
+        pointer-events: none;
+    }
+    
+    .traffic-flow {
+        fill: none;
+        stroke: #3498db;
+        stroke-width: 3;
+        stroke-dasharray: 10;
+        animation: flowAnimation 1s linear infinite;
+        opacity: 0.7;
+    }
+    
+    @keyframes flowAnimation {
+        from { stroke-dashoffset: 20; }
+        to { stroke-dashoffset: 0; }
+    }
+    
+    .legend-item {
+        display: flex;
+        align-items: center;
+        margin-bottom: 8px;
+    }
+    
+    .legend-color {
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        margin-left: 10px;
+    }
+    
+    .device-info-panel {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 10px;
+        padding: 15px;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Page Header -->
+    <div class="col-12">
+        <h2 class="mb-0">
+            <i class="fas fa-project-diagram text-info me-2"></i>
+            طوبولوجيا الشبكة
+        </h2>
+        <hr class="border-secondary">
+    </div>
+
+    <!-- Topology Visualization -->
+    <div class="col-lg-9">
+        <div class="card">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-sitemap me-2"></i> رسم الشبكة التفاعلي</span>
+                <div>
+                    <button class="btn btn-sm btn-outline-light" onclick="resetView()">
+                        <i class="fas fa-compress-arrows-alt"></i>
+                    </button>
+                    <button class="btn btn-sm btn-outline-light" onclick="refreshTopology()">
+                        <i class="fas fa-sync-alt"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="card-body p-0">
+                <div class="topology-container" id="topologyContainer">
+                    <svg class="topology-svg" id="topologySvg">
+                        <!-- سيتم رسم الطوبولوجيا هنا -->
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Side Panel -->
+    <div class="col-lg-3">
+        <!-- Legend -->
+        <div class="card mb-3">
+            <div class="card-header">
+                <i class="fas fa-info-circle me-2"></i> مفتاح الرموز
+            </div>
+            <div class="card-body">
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #3498db;"></div>
+                    <span>محول (Switch)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #27ae60;"></div>
+                    <span>مضيف (Host)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #e74c3c;"></div>
+                    <span>رابط مزدحم</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #f39c12;"></div>
+                    <span>ازدحام متوقع</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Device Info -->
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-server me-2"></i> معلومات الجهاز
+            </div>
+            <div class="card-body">
+                <div id="deviceInfo" class="device-info-panel">
+                    <p class="text-muted text-center mb-0">
+                        <i class="fas fa-mouse-pointer fa-2x mb-2"></i><br>
+                        اضغط على جهاز لعرض التفاصيل
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Links Status -->
+        <div class="card mt-3">
+            <div class="card-header">
+                <i class="fas fa-link me-2"></i> حالة الروابط
+            </div>
+            <div class="card-body p-0">
+                <div id="linksList" style="max-height: 200px; overflow-y: auto;">
+                    <p class="text-muted text-center py-3 mb-0">جاري التحميل...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Network Statistics -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-chart-bar me-2"></i> إحصائيات الشبكة
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-3 text-center">
+                        <h4 class="text-primary" id="totalDevices">-</h4>
+                        <small class="text-muted">إجمالي الأجهزة</small>
+                    </div>
+                    <div class="col-md-3 text-center">
+                        <h4 class="text-success" id="totalLinks">-</h4>
+                        <small class="text-muted">إجمالي الروابط</small>
+                    </div>
+                    <div class="col-md-3 text-center">
+                        <h4 class="text-info" id="totalHosts">-</h4>
+                        <small class="text-muted">إجمالي المضيفين</small>
+                    </div>
+                    <div class="col-md-3 text-center">
+                        <h4 class="text-warning" id="activeFlows">-</h4>
+                        <small class="text-muted">التدفقات النشطة</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Topology Data
+    let topologyData = {
+        devices: [],
+        links: [],
+        hosts: []
+    };
+    
+    let selectedDevice = null;
+    
+    // Initialize Topology
+    function initTopology() {
+        // Load topology data
+        loadTopologyData();
+        
+        // Start auto-refresh
+        setInterval(loadTopologyData, 5000);
+    }
+    
+    // Load Topology Data
+    function loadTopologyData() {
+        fetch('/api/network/stats')
+            .then(res => res.json())
+            .then(data => {
+                topologyData.devices = data.devices || [];
+                
+                // Generate tree topology layout
+                renderTopology();
+                
+                // Update statistics
+                document.getElementById('totalDevices').textContent = topologyData.devices.length;
+                document.getElementById('totalLinks').textContent = 
+                    Math.max(0, topologyData.devices.length - 1) * 2;
+                document.getElementById('totalHosts').textContent = 
+                    topologyData.devices.length * 2;
+                    
+                let activeFlows = 0;
+                for (const deviceId in data.flows || {}) {
+                    activeFlows += data.flows[deviceId].length;
+                }
+                document.getElementById('activeFlows').textContent = activeFlows;
+            })
+            .catch(err => console.error('Error loading topology:', err));
+    }
+    
+    // Render Topology
+    function renderTopology() {
+        const svg = document.getElementById('topologySvg');
+        const container = document.getElementById('topologyContainer');
+        const width = container.clientWidth;
+        const height = 500;
+        
+        svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+        
+        // Clear SVG
+        svg.innerHTML = '';
+        
+        if (topologyData.devices.length === 0) {
+            svg.innerHTML = `
+                <text x="${width/2}" y="${height/2}" 
+                      fill="#aaa" text-anchor="middle" font-size="18">
+                    لا توجد أجهزة متصلة
+                </text>
+            `;
+            return;
+        }
+        
+        // Create tree layout
+        const levels = 3;
+        const nodeRadius = 25;
+        
+        // Core switch (top)
+        const coreX = width / 2;
+        const coreY = 60;
+        
+        // Aggregation switches (middle)
+        const aggY = 200;
+        const aggSpacing = width / 3;
+        
+        // Edge switches (bottom)
+        const edgeY = 350;
+        const edgeSpacing = width / 5;
+        
+        // Draw links first (so they appear behind nodes)
+        const linksGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        
+        // Core to Aggregation links
+        for (let i = 0; i < 2; i++) {
+            const aggX = (i + 1) * aggSpacing;
+            const line = createLink(coreX, coreY + nodeRadius, aggX, aggY - nodeRadius, 'normal');
+            linksGroup.appendChild(line);
+        }
+        
+        // Aggregation to Edge links
+        for (let i = 0; i < 2; i++) {
+            const aggX = (i + 1) * aggSpacing;
+            for (let j = 0; j < 2; j++) {
+                const edgeX = (i * 2 + j + 1) * edgeSpacing;
+                const line = createLink(aggX, aggY + nodeRadius, edgeX, edgeY - nodeRadius, 'normal');
+                linksGroup.appendChild(line);
+            }
+        }
+        
+        svg.appendChild(linksGroup);
+        
+        // Draw nodes
+        const nodesGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        
+        // Core switch
+        const coreNode = createNode(coreX, coreY, nodeRadius, 'core', 'Core');
+        nodesGroup.appendChild(coreNode);
+        
+        // Aggregation switches
+        for (let i = 0; i < 2; i++) {
+            const aggX = (i + 1) * aggSpacing;
+            const aggNode = createNode(aggX, aggY, nodeRadius, 'aggregation', `Agg-${i+1}`);
+            nodesGroup.appendChild(aggNode);
+        }
+        
+        // Edge switches
+        for (let i = 0; i < 4; i++) {
+            const edgeX = (i + 1) * edgeSpacing;
+            const edgeNode = createNode(edgeX, edgeY, nodeRadius, 'edge', `Edge-${i+1}`);
+            nodesGroup.appendChild(edgeNode);
+            
+            // Hosts
+            const hostY = 450;
+            const hostX1 = edgeX - 30;
+            const hostX2 = edgeX + 30;
+            
+            const host1 = createNode(hostX1, hostY, 15, 'host', `H${i*2+1}`);
+            const host2 = createNode(hostX2, hostY, 15, 'host', `H${i*2+2}`);
+            
+            nodesGroup.appendChild(host1);
+            nodesGroup.appendChild(host2);
+            
+            // Host links
+            const hostLink1 = createLink(edgeX, edgeY + nodeRadius, hostX1, hostY - 15, 'host');
+            const hostLink2 = createLink(edgeX, edgeY + nodeRadius, hostX2, hostY - 15, 'host');
+            linksGroup.appendChild(hostLink1);
+            linksGroup.appendChild(hostLink2);
+        }
+        
+        svg.appendChild(nodesGroup);
+        
+        // Add traffic flow animation
+        addTrafficFlow(svg);
+    }
+    
+    // Create Node
+    function createNode(x, y, radius, type, label) {
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.setAttribute('class', 'device-node-group');
+        g.style.cursor = 'pointer';
+        g.onclick = () => selectDevice(type, label);
+        
+        const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+        circle.setAttribute('cx', x);
+        circle.setAttribute('cy', y);
+        circle.setAttribute('r', radius);
+        circle.setAttribute('class', 'device-node');
+        
+        // Color based on type
+        let fill = '#3498db';
+        if (type === 'host') fill = '#27ae60';
+        else if (type === 'core') fill = '#9b59b6';
+        
+        circle.setAttribute('fill', fill);
+        
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', x);
+        text.setAttribute('y', y + radius + 20);
+        text.setAttribute('class', 'node-label');
+        text.textContent = label;
+        
+        g.appendChild(circle);
+        g.appendChild(text);
+        
+        return g;
+    }
+    
+    // Create Link
+    function createLink(x1, y1, x2, y2, type) {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', x1);
+        line.setAttribute('y1', y1);
+        line.setAttribute('x2', x2);
+        line.setAttribute('y2', y2);
+        line.setAttribute('class', 'link-line');
+        
+        if (type === 'host') {
+            line.setAttribute('stroke', 'rgba(39, 174, 96, 0.5)');
+            line.setAttribute('stroke-width', '1');
+        }
+        
+        return line;
+    }
+    
+    // Add Traffic Flow Animation
+    function addTrafficFlow(svg) {
+        // Add animated flow lines
+        const flowGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        
+        // Example flow path
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', 'M 400 85 L 266 175');
+        path.setAttribute('class', 'traffic-flow');
+        flowGroup.appendChild(path);
+        
+        svg.appendChild(flowGroup);
+    }
+    
+    // Select Device
+    function selectDevice(type, label) {
+        selectedDevice = { type, label };
+        
+        const infoPanel = document.getElementById('deviceInfo');
+        infoPanel.innerHTML = `
+            <h5 class="text-info mb-3">${label}</h5>
+            <p><strong>النوع:</strong> ${type === 'switch' ? 'محول' : 'مضيف'}</p>
+            <p><strong>الحالة:</strong> <span class="text-success">● نشط</span></p>
+            <p><strong>المنفذ:</strong> ${Math.floor(Math.random() * 24) + 1}</p>
+            <p><strong>حركة المرور:</strong> ${formatBytes(Math.random() * 1000000)}/s</p>
+            <hr class="border-secondary">
+            <div class="d-grid">
+                <button class="btn btn-sm btn-outline-info" onclick="viewDeviceDetails('${label}')">
+                    <i class="fas fa-chart-line me-1"></i> عرض التفاصيل
+                </button>
+            </div>
+        `;
+    }
+    
+    // View Device Details
+    function viewDeviceDetails(deviceId) {
+        showAlert(`عرض تفاصيل الجهاز: ${deviceId}`, 'info');
+    }
+    
+    // Reset View
+    function resetView() {
+        renderTopology();
+    }
+    
+    // Refresh Topology
+    function refreshTopology() {
+        loadTopologyData();
+        showAlert('تم تحديث الطوبولوجيا', 'success');
+    }
+    
+    // Socket Updates
+    socket.on('network_update', (data) => {
+        if (data.type === 'stats') {
+            // Update link colors based on congestion
+            updateLinkStatus(data.data);
+        }
+    });
+    
+    // Update Link Status
+    function updateLinkStatus(stats) {
+        const linksList = document.getElementById('linksList');
+        let html = '';
+        
+        for (const deviceId in stats.ports || {}) {
+            const ports = stats.ports[deviceId];
+            ports.forEach(port => {
+                const util = (port.bytes_per_second / 1000000 * 100).toFixed(1);
+                let statusClass = 'text-success';
+                let statusIcon = 'fa-check-circle';
+                
+                if (util > 80) {
+                    statusClass = 'text-danger';
+                    statusIcon = 'fa-exclamation-circle';
+                } else if (util > 50) {
+                    statusClass = 'text-warning';
+                    statusIcon = 'fa-exclamation-triangle';
+                }
+                
+                html += `
+                    <div class="p-2 border-bottom border-secondary">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <small>${deviceId.slice(-8)}:${port.port_id}</small>
+                            <span class="${statusClass}">
+                                <i class="fas ${statusIcon}"></i>
+                                ${util}%
+                            </span>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+        
+        linksList.innerHTML = html || '<p class="text-muted text-center py-3">لا توجد روابط</p>';
+    }
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', initTopology);
+</script>
+{% endblock %}

@@ -1,0 +1,593 @@
+{% extends "base.html" %}
+
+{% block title %}لوحة التحكم - Network Traffic Prediction{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Page Header -->
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center">
+            <h2 class="mb-0">
+                <i class="fas fa-tachometer-alt text-info me-2"></i>
+                لوحة تحكم الشبكة
+            </h2>
+            <div class="text-muted">
+                <small id="lastUpdate">آخر تحديث: --</small>
+            </div>
+        </div>
+        <hr class="border-secondary">
+    </div>
+
+    <!-- Summary Cards -->
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <i class="fas fa-server stat-icon text-primary"></i>
+            <div class="stat-value" id="deviceCount">-</div>
+            <div class="stat-label">الأجهزة النشطة</div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <i class="fas fa-exchange-alt stat-icon text-success"></i>
+            <div class="stat-value" id="totalTraffic">-</div>
+            <div class="stat-label">إجمالي حركة المرور</div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <i class="fas fa-brain stat-icon text-warning"></i>
+            <div class="stat-value" id="predictionCount">-</div>
+            <div class="stat-label">التنبؤات</div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card stat-card">
+            <i class="fas fa-exclamation-triangle stat-icon text-danger" id="alertIcon"></i>
+            <div class="stat-value" id="alertCount">-</div>
+            <div class="stat-label">تنبيهات الازدحام</div>
+        </div>
+    </div>
+
+    <!-- Real-time Traffic Chart -->
+    <div class="col-lg-8">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-chart-area me-2"></i> حركة المرور في الوقت الفعلي</span>
+                <div class="btn-group btn-group-sm">
+                    <button class="btn btn-outline-light active" data-period="1m">1د</button>
+                    <button class="btn btn-outline-light" data-period="5m">5د</button>
+                    <button class="btn btn-outline-light" data-period="15m">15د</button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="trafficChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alerts Panel -->
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span><i class="fas fa-bell me-2"></i> التنبيهات</span>
+                <button class="btn btn-sm btn-outline-danger" onclick="clearAlerts()">
+                    <i class="fas fa-trash"></i>
+                </button>
+            </div>
+            <div class="card-body" id="alertsContainer" style="max-height: 300px; overflow-y: auto;">
+                <div class="text-center text-muted py-4">
+                    <i class="fas fa-check-circle fa-3x mb-2"></i>
+                    <p>لا توجد تنبيهات حالياً</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Prediction vs Actual Chart -->
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-chart-line me-2"></i> التنبؤ مقابل الواقع
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="predictionChart"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Utilization Gauges -->
+    <div class="col-lg-6">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-tachometer-alt me-2"></i> استخدام الروابط
+            </div>
+            <div class="card-body">
+                <div id="utilizationGauges" class="row">
+                    <!-- سيتم ملؤها ديناميكياً -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Devices Table -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-server me-2"></i> الأجهزة النشطة
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-dark-custom" id="devicesTable">
+                        <thead>
+                            <tr>
+                                <th>معرف الجهاز</th>
+                                <th>النوع</th>
+                                <th>المنافذ</th>
+                                <th>التدفقات</th>
+                                <th>الحالة</th>
+                                <th>الإجراءات</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td colspan="6" class="text-center py-4">
+                                    <div class="loading-spinner"></div>
+                                    <span class="ms-2">جاري التحميل...</span>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Control Panel -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <i class="fas fa-cogs me-2"></i> لوحة التحكم
+            </div>
+            <div class="card-body">
+                <div class="row align-items-center">
+                    <div class="col-md-4">
+                        <label class="form-label">عتبة الازدحام (%)</label>
+                        <input type="range" class="form-range" id="thresholdSlider" 
+                               min="50" max="95" value="80" oninput="updateThreshold(this.value)">
+                        <div class="text-center">
+                            <span class="badge bg-info" id="thresholdValue">80%</span>
+                        </div>
+                    </div>
+                    <div class="col-md-4 text-center">
+                        <button class="btn btn-custom me-2" onclick="startSystem()">
+                            <i class="fas fa-play me-2"></i> تشغيل
+                        </button>
+                        <button class="btn btn-danger" onclick="stopSystem()">
+                            <i class="fas fa-stop me-2"></i> إيقاف
+                        </button>
+                    </div>
+                    <div class="col-md-4 text-center">
+                        <div class="form-check form-switch d-inline-block">
+                            <input class="form-check-input" type="checkbox" id="simulationMode" checked>
+                            <label class="form-check-label" for="simulationMode">
+                                وضع المحاكاة
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    // Charts
+    let trafficChart, predictionChart;
+    let trafficData = [];
+    let predictionData = [];
+    let actualData = [];
+    let maxDataPoints = 50;
+    
+    // Initialize Charts
+    function initCharts() {
+        // Traffic Chart
+        const trafficCtx = document.getElementById('trafficChart').getContext('2d');
+        trafficChart = new Chart(trafficCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'حركة المرور (بايت/ثانية)',
+                    data: [],
+                    borderColor: '#3498db',
+                    backgroundColor: 'rgba(52, 152, 219, 0.1)',
+                    borderWidth: 2,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: { color: '#fff' }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#aaa' },
+                        grid: { color: 'rgba(255,255,255,0.1)' }
+                    },
+                    y: {
+                        ticks: { 
+                            color: '#aaa',
+                            callback: function(value) {
+                                return formatBytes(value);
+                            }
+                        },
+                        grid: { color: 'rgba(255,255,255,0.1)' }
+                    }
+                },
+                animation: { duration: 0 }
+            }
+        });
+        
+        // Prediction Chart
+        const predCtx = document.getElementById('predictionChart').getContext('2d');
+        predictionChart = new Chart(predCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'القيمة الفعلية',
+                        data: [],
+                        borderColor: '#27ae60',
+                        backgroundColor: 'rgba(39, 174, 96, 0.1)',
+                        borderWidth: 2,
+                        fill: false
+                    },
+                    {
+                        label: 'التنبؤ',
+                        data: [],
+                        borderColor: '#f39c12',
+                        backgroundColor: 'rgba(243, 156, 18, 0.1)',
+                        borderWidth: 2,
+                        borderDash: [5, 5],
+                        fill: false
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: {
+                        labels: { color: '#fff' }
+                    }
+                },
+                scales: {
+                    x: {
+                        ticks: { color: '#aaa' },
+                        grid: { color: 'rgba(255,255,255,0.1)' }
+                    },
+                    y: {
+                        ticks: { 
+                            color: '#aaa',
+                            callback: function(value) {
+                                return formatBytes(value);
+                            }
+                        },
+                        grid: { color: 'rgba(255,255,255,0.1)' }
+                    }
+                }
+            }
+        });
+    }
+    
+    // Update Dashboard
+    function updateDashboard(data) {
+        if (data.type === 'stats') {
+            updateStats(data.data);
+        } else if (data.type === 'predictions') {
+            updatePredictions(data.data);
+        } else if (data.type === 'alert') {
+            addAlert(data.data);
+        } else if (data.type === 'initial') {
+            updateStats(data.stats);
+            updatePredictions(data.predictions);
+        }
+    }
+    
+    // Update Statistics
+    function updateStats(stats) {
+        if (!stats || !stats.devices) return;
+        
+        // Update summary cards
+        document.getElementById('deviceCount').textContent = stats.devices.length;
+        
+        let totalBytes = 0;
+        let totalFlows = 0;
+        
+        for (const deviceId in stats.ports || {}) {
+            const ports = stats.ports[deviceId];
+            ports.forEach(port => {
+                totalBytes += port.total_bytes || 0;
+            });
+        }
+        
+        for (const deviceId in stats.flows || {}) {
+            totalFlows += stats.flows[deviceId].length;
+        }
+        
+        document.getElementById('totalTraffic').textContent = formatBytes(totalBytes);
+        
+        // Update devices table
+        updateDevicesTable(stats);
+        
+        // Update traffic chart
+        updateTrafficChart(totalBytes);
+        
+        // Update last update time
+        document.getElementById('lastUpdate').textContent = 
+            'آخر تحديث: ' + new Date().toLocaleTimeString('ar-SA');
+    }
+    
+    // Update Predictions
+    function updatePredictions(predictions) {
+        document.getElementById('predictionCount').textContent = 
+            Object.keys(predictions).length;
+        
+        // Update utilization gauges
+        updateUtilizationGauges(predictions);
+        
+        // Update prediction chart
+        updatePredictionChart(predictions);
+        
+        // Count alerts
+        let alertCount = 0;
+        for (const deviceId in predictions) {
+            for (const portId in predictions[deviceId]) {
+                const pred = predictions[deviceId][portId];
+                if (pred.predicted_utilization > 0.8) {
+                    alertCount++;
+                }
+            }
+        }
+        
+        document.getElementById('alertCount').textContent = alertCount;
+        const alertIcon = document.getElementById('alertIcon');
+        if (alertCount > 0) {
+            alertIcon.classList.remove('text-success');
+            alertIcon.classList.add('text-danger');
+        } else {
+            alertIcon.classList.remove('text-danger');
+            alertIcon.classList.add('text-success');
+        }
+    }
+    
+    // Update Traffic Chart
+    function updateTrafficChart(bytes) {
+        const now = new Date().toLocaleTimeString('ar-SA');
+        
+        trafficChart.data.labels.push(now);
+        trafficChart.data.datasets[0].data.push(bytes);
+        
+        if (trafficChart.data.labels.length > maxDataPoints) {
+            trafficChart.data.labels.shift();
+            trafficChart.data.datasets[0].data.shift();
+        }
+        
+        trafficChart.update('none');
+    }
+    
+    // Update Prediction Chart
+    function updatePredictionChart(predictions) {
+        // Get first prediction for demo
+        for (const deviceId in predictions) {
+            for (const portId in predictions[deviceId]) {
+                const pred = predictions[deviceId][portId];
+                const now = new Date().toLocaleTimeString('ar-SA');
+                
+                predictionChart.data.labels.push(now);
+                predictionChart.data.datasets[0].data.push(pred.current_utilization * 1000000);
+                predictionChart.data.datasets[1].data.push(pred.predicted_utilization * 1000000);
+                
+                if (predictionChart.data.labels.length > maxDataPoints) {
+                    predictionChart.data.labels.shift();
+                    predictionChart.data.datasets[0].data.shift();
+                    predictionChart.data.datasets[1].data.shift();
+                }
+                
+                predictionChart.update('none');
+                return; // Only show first prediction
+            }
+        }
+    }
+    
+    // Update Devices Table
+    function updateDevicesTable(stats) {
+        const tbody = document.querySelector('#devicesTable tbody');
+        
+        if (!stats.devices || stats.devices.length === 0) {
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="text-center py-4 text-muted">
+                        لا توجد أجهزة متصلة
+                    </td>
+                </tr>
+            `;
+            return;
+        }
+        
+        tbody.innerHTML = stats.devices.map(device => {
+            const deviceId = device.id;
+            const ports = stats.ports?.[deviceId] || [];
+            const flows = stats.flows?.[deviceId] || [];
+            
+            return `
+                <tr>
+                    <td><code>${deviceId}</code></td>
+                    <td>${device.type || 'SWITCH'}</td>
+                    <td><span class="badge bg-info">${ports.length}</span></td>
+                    <td><span class="badge bg-secondary">${flows.length}</span></td>
+                    <td>
+                        <span class="status-indicator status-online"></span>
+                        متصل
+                    </td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-info" onclick="viewDevice('${deviceId}')">
+                            <i class="fas fa-eye"></i>
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+    
+    // Update Utilization Gauges
+    function updateUtilizationGauges(predictions) {
+        const container = document.getElementById('utilizationGauges');
+        let html = '';
+        
+        let count = 0;
+        for (const deviceId in predictions) {
+            for (const portId in predictions[deviceId]) {
+                if (count >= 4) break;
+                
+                const pred = predictions[deviceId][portId];
+                const util = pred.current_utilization * 100;
+                const predUtil = pred.predicted_utilization * 100;
+                
+                let colorClass = 'low';
+                if (predUtil > 80) colorClass = 'high';
+                else if (predUtil > 50) colorClass = 'medium';
+                
+                html += `
+                    <div class="col-6 mb-3">
+                        <div class="text-center">
+                            <small class="text-muted">${deviceId.slice(-8)}:${portId}</small>
+                            <div class="prediction-bar mt-1">
+                                <div class="prediction-fill ${colorClass}" 
+                                     style="width: ${Math.min(util, 100)}%"></div>
+                            </div>
+                            <small>${util.toFixed(1)}% | ${predUtil.toFixed(1)}%</small>
+                        </div>
+                    </div>
+                `;
+                count++;
+            }
+        }
+        
+        container.innerHTML = html || '<div class="col-12 text-center text-muted">لا توجد بيانات</div>';
+    }
+    
+    // Add Alert
+    function addAlert(alert) {
+        const container = document.getElementById('alertsContainer');
+        
+        // Remove empty message if exists
+        if (container.querySelector('.text-center')) {
+            container.innerHTML = '';
+        }
+        
+        const alertDiv = document.createElement('div');
+        alertDiv.className = 'alert-item';
+        alertDiv.innerHTML = `
+            <div class="d-flex justify-content-between align-items-start">
+                <div>
+                    <strong><i class="fas fa-exclamation-triangle me-2"></i> تنبيه ازدحام</strong>
+                    <p class="mb-0 mt-1">
+                        الجهاز: ${alert.device_id.slice(-8)}<br>
+                        المنفذ: ${alert.port_id}<br>
+                        الاستخدام المتوقع: ${(alert.predicted_utilization * 100).toFixed(1)}%
+                    </p>
+                </div>
+                <small class="text-muted">${new Date().toLocaleTimeString('ar-SA')}</small>
+            </div>
+        `;
+        
+        container.insertBefore(alertDiv, container.firstChild);
+        
+        // Keep only last 10 alerts
+        while (container.children.length > 10) {
+            container.removeChild(container.lastChild);
+        }
+        
+        // Show notification
+        showAlert(`تنبيه ازدحام في ${alert.device_id.slice(-8)}`, 'warning');
+    }
+    
+    // Clear Alerts
+    function clearAlerts() {
+        document.getElementById('alertsContainer').innerHTML = `
+            <div class="text-center text-muted py-4">
+                <i class="fas fa-check-circle fa-3x mb-2"></i>
+                <p>لا توجد تنبيهات حالياً</p>
+            </div>
+        `;
+    }
+    
+    // Update Threshold
+    function updateThreshold(value) {
+        document.getElementById('thresholdValue').textContent = value + '%';
+        socket.emit('set_threshold', { threshold: value });
+    }
+    
+    // Start System
+    function startSystem() {
+        fetch('/api/control/start', { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                showAlert(data.message, 'success');
+                document.getElementById('systemStatus').innerHTML = 
+                    '<i class="fas fa-circle text-success me-1"></i> نشط';
+            })
+            .catch(err => showAlert('خطأ: ' + err, 'danger'));
+    }
+    
+    // Stop System
+    function stopSystem() {
+        fetch('/api/control/stop', { method: 'POST' })
+            .then(res => res.json())
+            .then(data => {
+                showAlert(data.message, 'info');
+                document.getElementById('systemStatus').innerHTML = 
+                    '<i class="fas fa-circle text-secondary me-1"></i> متوقف';
+            })
+            .catch(err => showAlert('خطأ: ' + err, 'danger'));
+    }
+    
+    // View Device
+    function viewDevice(deviceId) {
+        showAlert(`عرض تفاصيل الجهاز: ${deviceId}`, 'info');
+    }
+    
+    // Socket Event Listeners
+    socket.on('network_update', (data) => {
+        updateDashboard(data);
+    });
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+        initCharts();
+        
+        // Load initial data
+        fetch('/api/network/summary')
+            .then(res => res.json())
+            .then(data => {
+                document.getElementById('deviceCount').textContent = data.device_count || 0;
+            });
+    });
+</script>
+{% endblock %}
